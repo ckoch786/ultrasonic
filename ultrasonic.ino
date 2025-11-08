@@ -5,74 +5,46 @@
 #include <stdint.h>
 #include <avr/pgmspace.h>
 #include <avr/interrupt.h>
+#include <stdio.h>
 
 #include "uart.h"
 #include "adc.h"
 #include "i2c.h"
 #include "OLED_SSD1306.h"
+#include "hcsr04.h"
 
-// Port B
-#define hcsr04_port PORTB
-#define hcsr04_trig_pin 1
-#define hcsr04_echo_pin 2
+int main(void) {
+  char buffer[16];
 
-void hcsr04_init(void);
-uint32_t hcsr04_read(void);
-
-
-int main(void) 
-{
   uart_init(9600);
   i2c_init();
+
   // Initialize OLED
   ssd1306_init();
   ssd1306_clear();
 
+  // Initialize HC-SR04
+  hcsr04_init();
+
   // Display title
   ssd1306_puts("ULTRASONIC SENSOR", 0, 0, 1);
 
+  while (1) {
+    uint32_t distance_cm = hcsr04_read();
 
-  while(1)
-  { 
+    if (distance_cm <= 25) {
+      ssd1306_clear();
+      ssd1306_puts("ON", 20, 6, 4);
+    } else {
+      ssd1306_puts("OFF", 20, 6, 4);
+    }
 
-     uint32_t r = hcsr04_read();
-     ssd1306_puts("RESULT", 0, 1, 1);
-     ssd1306_putchar(r, 1);
-     ssd1306_clear();
-     
-     //_delay_ms(1000);
+    ssd1306_puts("Distance:", 0, 2, 1);
+    sprintf(buffer, "%lu cm", distance_cm);
+    ssd1306_puts(buffer, 0, 3, 1);
+
+    _delay_ms(500);
   }
 
   return 0;
-}
-
-void hcsr04_init(void)
-{
-  // echo is input
-  DDRB |= (1 << hcsr04_trig_pin); 
-  hcsr04_port |= ((1 << hcsr04_trig_pin) | hcsr04_echo_pin);
-
-}
-
-uint32_t hcsr04_read(void)
-{
-   hcsr04_port &= ~(1 << hcsr04_trig_pin);
-    _delay_ms(2);
-    hcsr04_port |= (1 << hcsr04_trig_pin);
-    _delay_ms(10);
-    hcsr04_port &= ~(1 << hcsr04_trig_pin);
-
-    uint32_t timer;
-    while(PORTB & (1 << hcsr04_echo_pin))
-    {
-      ++timer;
-      ssd1306_puts("TIMER: ", 3, 1, 3);
-      ssd1306_putchar(timer, 5);
-    }
-    ssd1306_puts("HERE", 5, 5, 5);
-    ssd1306_putchar(timer, 10);
-
-
-    _delay_ms(100);
-    return timer;
 }
